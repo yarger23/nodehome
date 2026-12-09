@@ -325,10 +325,13 @@ function layout(options) {
     (socialImage ? '<meta property="og:image" content="' + socialImage + '">\n' : "") +
     '<title>' + escapeHtml(title) + "</title>\n" +
     (options.preload ? '<link rel="preload" as="image" href="/assets/images/' + escapeHtml(options.preload) + '" fetchpriority="high">\n' : "") +
-    '<link rel="icon" href="/favicon.ico" type="image/x-icon" sizes="16x16 32x32 48x48">\n' +
+    '<link rel="icon" href="/favicon.png" type="image/png" sizes="120x120">\n' +
+    '<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">\n' +
+    '<link rel="icon" href="/favicon-48.png" type="image/png" sizes="48x48">\n' +
+    '<link rel="icon" href="/favicon-192.png" type="image/png" sizes="192x192">\n' +
     '<link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any">\n' +
-    '<link rel="icon" href="/assets/favicon-192.png" type="image/png" sizes="192x192">\n' +
-    '<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" sizes="180x180">\n' +
+    '<link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180">\n' +
+    '<link rel="manifest" href="/site.webmanifest">\n' +
     '<link rel="stylesheet" href="/assets/site.css?v=' + CSS_VERSION + '">\n' +
     schemaScript(options.schema) + '\n' +
     YANDEX_METRIKA_HEAD + '\n' +
@@ -902,8 +905,17 @@ async function main() {
   await rm(OUTPUT, { recursive: true, force: true });
   await mkdir(OUTPUT, { recursive: true });
   await cp(path.join(ROOT, "assets"), path.join(OUTPUT, "assets"), { recursive: true });
-  await cp(path.join(ROOT, "assets", "favicon.ico"), path.join(OUTPUT, "favicon.ico"));
-  await cp(path.join(ROOT, "assets", "favicon.svg"), path.join(OUTPUT, "favicon.svg"));
+  // Keep the search and browser icon URLs stable at the web root.
+  for (const name of ["favicon.ico","favicon.svg","favicon.png","favicon-48.png","favicon-192.png","apple-touch-icon.png","icon-512.png","site.webmanifest"]) {
+    await cp(path.join(ROOT, "assets", name), path.join(OUTPUT, name));
+  }
+  for (const [name, size] of [["favicon.png", 120], ["favicon-48.png", 48], ["favicon-192.png", 192], ["apple-touch-icon.png", 180], ["icon-512.png", 512]]) {
+    const png = await readFile(path.join(OUTPUT, name));
+    if (png.length < 24 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" ||
+        png.readUInt32BE(16) !== size || png.readUInt32BE(20) !== size) {
+      throw new Error("Invalid favicon size or format: " + name);
+    }
+  }
 
   const routes = ["/", "/catalog/", "/calculators/", "/search/"];
   const sitemapRoutes = ["/", "/catalog/", "/calculators/"];
