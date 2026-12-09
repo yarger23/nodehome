@@ -1,0 +1,47 @@
+name: Check public Nodehome favicons
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/check-public-favicons.yml"
+permissions:
+  contents: read
+jobs:
+  public-http:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public URLs and real response types
+        shell: bash
+        run: |
+          set -u
+          failed=0
+          for item in / /robots.txt /favicon.ico /favicon.svg /favicon.png /favicon-48.png /favicon-192.png /apple-touch-icon.png /icon-512.png /site.webmanifest; do
+            echo "=== https://nodehome.ru$item ==="
+            file="$(mktemp)"
+            result="$(curl -sS -L --connect-timeout 8 --max-time 20 --user-agent 'Nodehome-Favicon-Check/1.0' -o "$file" -w '%{http_code} %{content_type} %{url_effective}' "https://nodehome.ru$item")" || failed=1
+            echo "$result"
+            case "$result" in 200\ *) ;; *) failed=1 ;; esac
+            case "$item" in
+              /)
+                grep -Eo '<link[^>]+(icon|manifest)[^>]*>' "$file" || failed=1
+                grep -q 'href="/favicon.png"' "$file" || failed=1
+                ;;
+              /robots.txt) cat "$file" ;;
+              *.png)
+                file "$file"
+                case "$result" in '200 image/png'*) ;; *) failed=1 ;; esac
+                python3 -c 'import sys,struct; b=open(sys.argv[1],"rb").read(); assert b[:8]==b"\x89PNG\r\n\x1a\n"; print("PNG dimensions:",struct.unpack(">II",b[16:24]))' "$file" || failed=1
+                ;;
+              *.ico)
+                file "$file"
+                case "$result" in '200 image/'*) ;; *) failed=1 ;; esac
+                ;;
+              *.svg)
+                case "$result" in '200 image/svg+xml'*) ;; *) failed=1 ;; esac
+                ;;
+              *.webmanifest) python3 -m json.tool "$file" || failed=1 ;;
+            esac
+            rm -f "$file"
+          done
+          exit "$failed"
